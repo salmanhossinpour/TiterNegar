@@ -6,27 +6,31 @@ import type {
   StoryTemplateMeta,
 } from '../types';
 import { getTodayPersianLabel } from '../utils/newsLogic';
+import urbanEconomyImg from '../assets/images/news_urban_economy_1798388631847.jpg';
+import techSummitImg from '../assets/images/news_tech_summit_1798388631489.jpg';
+import portTradeImg from '../assets/images/news_port_trade_1798388632593.jpg';
+import cityTransitImg from '../assets/images/news_city_transit_1798388632647.jpg';
 
 export const EDITORIAL_PHOTOS = [
   {
     id: 'economy',
     label: 'منطقه مالی',
-    url: '/src/assets/images/news_urban_economy_1798388631847.jpg',
+    url: urbanEconomyImg,
   },
   {
     id: 'tech',
     label: 'نشست فناوری',
-    url: '/src/assets/images/news_tech_summit_1798388631489.jpg',
+    url: techSummitImg,
   },
   {
     id: 'port',
     label: 'تجارت بندری',
-    url: '/src/assets/images/news_port_trade_1798388632593.jpg',
+    url: portTradeImg,
   },
   {
     id: 'transit',
     label: 'حمل‌ونقل شهری',
-    url: '/src/assets/images/news_city_transit_1798388632647.jpg',
+    url: cityTransitImg,
   },
 ];
 

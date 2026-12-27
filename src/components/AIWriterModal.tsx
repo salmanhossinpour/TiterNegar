@@ -50,7 +50,8 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
     setCarouselResult(null);
 
     try {
-      const response = await fetch('/api/ai/write-news', {
+      const endpoint = import.meta.env.VITE_AI_API_URL?.trim() || '/api/ai/write-news';
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -62,6 +63,13 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
           slideCount,
         }),
       });
+
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'در نسخه استاتیک GitHub Pages سرور هوش مصنوعی اجرا نمی‌شود. برای فعال‌سازی نویسنده هوشمند، یک سرور یا پروکسی امن برای /api/ai/write-news متصل کنید.',
+        );
+      }
 
       const data = await response.json();
       if (!response.ok) {
