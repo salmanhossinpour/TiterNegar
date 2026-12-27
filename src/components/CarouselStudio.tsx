@@ -22,6 +22,7 @@ import type {
 } from '../types';
 import { CAROUSEL_THEMES, EDITORIAL_PHOTOS } from '../data/presets';
 import { CarouselCanvas } from './CarouselCanvas';
+import { FontQuickSelect } from './FontQuickSelect';
 import { compressImageFile } from '../utils/imageCompress';
 import {
   addCarouselSlide,
@@ -47,6 +48,7 @@ interface CarouselStudioProps {
   onExportAll: () => void;
   exporting: boolean;
   onNotify: (msg: string) => void;
+  onFontChange?: (fontId: string) => void;
 }
 
 const LAYOUT_LABELS: Array<{ id: CarouselLayout; label: string }> = [
@@ -70,6 +72,7 @@ export const CarouselStudio: React.FC<CarouselStudioProps> = ({
   onExportAll,
   exporting,
   onNotify,
+  onFontChange,
 }) => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [mobileMode, setMobileMode] = useState<CarouselMobileMode>('preview');
@@ -329,6 +332,13 @@ export const CarouselStudio: React.FC<CarouselStudioProps> = ({
                 ))}
               </div>
             </div>
+            {onFontChange && (
+              <FontQuickSelect
+                id="carousel-font-select"
+                value={brand.fontFamily}
+                onChange={onFontChange}
+              />
+            )}
           </div>
 
           {/* Slide Strip */}

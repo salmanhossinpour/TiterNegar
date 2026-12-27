@@ -23,6 +23,7 @@ import {
 } from './data/presets';
 import { exportCarouselSlidePng, exportStoryPng } from './utils/canvasExport';
 import { getTodayPersianLabel } from './utils/newsLogic';
+import { ensureFontLoaded } from './utils/fontLoader';
 import { StoryStudio, applyAIStoryToDraft } from './components/StoryStudio';
 import { CarouselStudio, applyAICarouselToDeck } from './components/CarouselStudio';
 import { BrandKitView } from './components/BrandKitView';
@@ -119,6 +120,10 @@ export default function App() {
       notify('فضای ذخیره مرورگر پر است؛ لطفاً لوگوی سبک‌تری انتخاب کنید.');
     }
   }, [brand]);
+
+  useEffect(() => {
+    void ensureFontLoaded(brand.fontFamily);
+  }, [brand.fontFamily]);
 
   useEffect(() => {
     if (!writeStorage(STORAGE_KEYS.story, story)) {
@@ -398,6 +403,7 @@ export default function App() {
               notify('قالب استوری به نمونه پیش‌فرض بازگردانده شد.');
             }}
             onNotify={notify}
+            onFontChange={(fontId) => setBrand((prev) => ({ ...prev, fontFamily: fontId }))}
           />
         )}
 
@@ -421,6 +427,7 @@ export default function App() {
             onExportAll={() => void handleExportCarouselAll()}
             exporting={exporting}
             onNotify={notify}
+            onFontChange={(fontId) => setBrand((prev) => ({ ...prev, fontFamily: fontId }))}
           />
         )}
 

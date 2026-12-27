@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ImageOff } from 'lucide-react';
 import type { BrandKit, StoryDraft } from '../types';
 import { getMediaMonogram, toPersianDigits } from '../utils/newsLogic';
+import { getFontCssFamily } from '../utils/fontLoader';
 
 interface StoryCanvasProps {
   story: StoryDraft;
@@ -95,6 +96,7 @@ export const StoryCanvas: React.FC<StoryCanvasProps> = ({ story, brand, compact 
     <div
       data-testid="story-canvas-preview"
       className="relative aspect-[9/16] w-full overflow-hidden rounded-xl border border-neutral-200 bg-[#111318] select-none shadow-sm"
+      style={{ fontFamily: getFontCssFamily(brand.fontFamily) }}
     >
       {story.templateId === 'breaking' && (
         <div className="relative h-full w-full flex flex-col justify-between">

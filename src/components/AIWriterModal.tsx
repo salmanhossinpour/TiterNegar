@@ -1,8 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Loader2, PenLine, X } from 'lucide-react';
+import { Check, Eye, EyeOff, KeyRound, Loader2, PenLine, RefreshCw, Trash2, X } from 'lucide-react';
 import type { AICarouselResult, AIStoryResult, WriterTone } from '../types';
 import { AI_SAMPLE_NOTES, TONE_OPTIONS } from '../data/presets';
 import { toPersianDigits } from '../utils/newsLogic';
+import {
+  DAHL_STORAGE_KEYS,
+  DEFAULT_DAHL_MODELS,
+  fetchDahlModels,
+  generateNewsWithDahl,
+  getDahlModelInfo,
+  getDahlModelLabel,
+  getTimeoutFriendlyMessage,
+  isDahlModelAvailable,
+  isTimeoutError,
+} from '../utils/dahlClient';
 
 interface AIWriterModalProps {
   open: boolean;
@@ -11,6 +22,15 @@ interface AIWriterModalProps {
   onClose: () => void;
   onApplyStory?: (result: AIStoryResult) => void;
   onApplyCarousel?: (result: AICarouselResult) => void;
+}
+
+function readLocal(key: string, fallback = ''): string {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    return window.localStorage.getItem(key) ?? fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 export const AIWriterModal: React.FC<AIWriterModalProps> = ({
@@ -30,10 +50,59 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
   const [storyResult, setStoryResult] = useState<AIStoryResult | null>(null);
   const [carouselResult, setCarouselResult] = useState<AICarouselResult | null>(null);
 
+  const [apiKey, setApiKey] = useState<string>(() => readLocal(DAHL_STORAGE_KEYS.apiKey));
+  const [showKey, setShowKey] = useState(false);
+  const [models, setModels] = useState<string[]>(DEFAULT_DAHL_MODELS);
+  const [selectedModel, setSelectedModel] = useState<string>(
+    () => readLocal(DAHL_STORAGE_KEYS.model, DEFAULT_DAHL_MODELS[0]),
+  );
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [showSettings, setShowSettings] = useState<boolean>(
+    () => !readLocal(DAHL_STORAGE_KEYS.apiKey),
+  );
+
+  const loadModels = async () => {
+    setLoadingModels(true);
+    try {
+      const list = await fetchDahlModels();
+      setModels(list);
+      const activeList = list.filter(isDahlModelAvailable);
+      if (activeList.length > 0 && !activeList.includes(selectedModel)) {
+        setSelectedModel(activeList[0]);
+      }
+    } finally {
+      setLoadingModels(false);
+    }
+  };
+
   useEffect(() => {
     if (!open) return;
     setError(null);
+    void loadModels();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const handleApiKeyChange = (next: string) => {
+    setApiKey(next);
+    try {
+      if (next.trim()) {
+        window.localStorage.setItem(DAHL_STORAGE_KEYS.apiKey, next.trim());
+      } else {
+        window.localStorage.removeItem(DAHL_STORAGE_KEYS.apiKey);
+      }
+    } catch {
+      // Ignore storage error
+    }
+  };
+
+  const handleModelChange = (next: string) => {
+    setSelectedModel(next);
+    try {
+      window.localStorage.setItem(DAHL_STORAGE_KEYS.model, next);
+    } catch {
+      // Ignore storage error
+    }
+  };
 
   if (!open) return null;
 
@@ -50,6 +119,27 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
     setCarouselResult(null);
 
     try {
+      const trimmedKey = apiKey.trim();
+      if (trimmedKey) {
+        const directResult = await generateNewsWithDahl({
+          apiKey: trimmedKey,
+          model: selectedModel,
+          availableModels: models,
+          summary: summary.trim(),
+          sourceHint: sourceHint.trim(),
+          tone,
+          format: mode,
+          mediaName,
+          slideCount,
+        });
+        if (mode === 'story') {
+          setStoryResult(directResult as AIStoryResult);
+        } else {
+          setCarouselResult(directResult as AICarouselResult);
+        }
+        return;
+      }
+
       const endpoint = import.meta.env.VITE_AI_API_URL?.trim() || '/api/ai/write-news';
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -61,18 +151,22 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
           format: mode,
           mediaName,
           slideCount,
+          model: selectedModel,
         }),
+        signal: AbortSignal.timeout(80_000),
       });
 
       const contentType = response.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
+        setShowSettings(true);
         throw new Error(
-          'در نسخه استاتیک GitHub Pages سرور هوش مصنوعی اجرا نمی‌شود. برای فعال‌سازی نویسنده هوشمند، یک سرور یا پروکسی امن برای /api/ai/write-news متصل کنید.',
+          'برای استفاده از نویسنده هوشمند در این نسخه، کلید API خود را از بخش «تنظیمات کلید و مدل Dahl» در بالا وارد کنید.',
         );
       }
 
       const data = await response.json();
       if (!response.ok) {
+        if (response.status === 503 || response.status === 504) setShowSettings(true);
         throw new Error(data.error || 'خطا در تولید متن خبری.');
       }
 
@@ -82,7 +176,12 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
         setCarouselResult(data.result as AICarouselResult);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ارتباط با سرور برقرار نشد.');
+      if (isTimeoutError(err)) {
+        setShowSettings(true);
+        setError(getTimeoutFriendlyMessage());
+      } else {
+        setError(err instanceof Error ? err.message : 'ارتباط با سرور برقرار نشد.');
+      }
     } finally {
       setLoading(false);
     }
@@ -136,7 +235,115 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {/* Collapsible User API Key & Dahl Model Picker */}
+          <div className="rounded-xl border border-neutral-200 bg-[#F6F6F7]">
+            <button
+              type="button"
+              onClick={() => setShowSettings((prev) => !prev)}
+              className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-[#111318] cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <KeyRound className="w-4 h-4 text-[#C81E2B] shrink-0" aria-hidden="true" />
+                <span className="truncate">تنظیمات کلید و مدل Dahl</span>
+                <span className="text-[11px] font-medium text-[#5B6270] truncate" dir="ltr">
+                  {apiKey.trim() ? 'کلید شخصی فعال' : 'بدون کلید شخصی'}
+                </span>
+              </span>
+              <span className="text-[11px] text-[#5B6270] shrink-0">
+                {showSettings ? 'بستن' : 'تغییر'}
+              </span>
+            </button>
+
+            {showSettings && (
+              <div className="px-3.5 pb-3.5 pt-2 border-t border-neutral-200 space-y-3 bg-white rounded-b-xl">
+                <div className="space-y-1.5">
+                  <label htmlFor="dahl-api-key-input" className="block text-xs font-bold text-[#111318]">
+                    کلید API اختصاصی Dahl (فقط روی مرورگر خودتان ذخیره می‌شود)
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      id="dahl-api-key-input"
+                      type={showKey ? 'text' : 'password'}
+                      dir="ltr"
+                      autoComplete="off"
+                      value={apiKey}
+                      onChange={(e) => handleApiKeyChange(e.target.value)}
+                      placeholder="dahl_..."
+                      className="flex-1 h-10 rounded-lg border border-neutral-300 px-3 text-xs text-left text-[#111318] focus:border-[#111318] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowKey((prev) => !prev)}
+                      aria-label={showKey ? 'مخفی کردن کلید' : 'نمایش کلید'}
+                      className="w-10 h-10 rounded-lg border border-neutral-200 text-[#5B6270] hover:bg-neutral-50 flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                    {apiKey && (
+                      <button
+                        type="button"
+                        onClick={() => handleApiKeyChange('')}
+                        aria-label="حذف کلید ذخیره‌شده"
+                        className="w-10 h-10 rounded-lg border border-neutral-200 text-red-600 hover:bg-red-50 flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#5B6270]">
+                    کلید را از حساب کاربری خود در سرویس Dahl دریافت کنید. این کلید فقط در حافظه محلی دستگاه شما می‌ماند.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="dahl-model-select" className="text-xs font-bold text-[#111318]">
+                      انتخاب مدل Dahl
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => void loadModels()}
+                      disabled={loadingModels}
+                      className="text-[11px] font-semibold text-[#5B6270] hover:text-[#111318] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${loadingModels ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      />
+                      به‌روزرسانی لیست مدل‌ها
+                    </button>
+                  </div>
+                  <select
+                    id="dahl-model-select"
+                    dir="rtl"
+                    value={selectedModel}
+                    onChange={(e) => handleModelChange(e.target.value)}
+                    className="w-full h-10 rounded-lg border border-neutral-300 bg-white px-3 text-xs text-right font-medium text-[#111318] focus:border-[#111318] focus:outline-none cursor-pointer"
+                  >
+                    {models.map((m) => (
+                      <option key={m} value={m} disabled={!isDahlModelAvailable(m)}>
+                        {getDahlModelLabel(m)}
+                      </option>
+                    ))}
+                  </select>
+                  {(() => {
+                    const info = getDahlModelInfo(selectedModel);
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#5B6270]">
+                        <span>{info ? info.noteFa : 'مدل فعال سرویس Dahl'}</span>
+                        <span className="font-mono" dir="ltr">
+                          {selectedModel}
+                          {info ? ` · ${info.context}` : ''}
+                        </span>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+            )}
+          </div>
+
           <form id="ai-writer-form" onSubmit={handleGenerate} className="space-y-4">
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">

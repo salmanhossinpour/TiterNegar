@@ -11,7 +11,18 @@ const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
 const DAHL_BASE_URL = 'https://inference.dahl.global/v1';
-const DEFAULT_DAHL_MODEL = process.env.DAHL_MODEL?.trim() || 'MiniMaxAI/MiniMax-M2.7';
+const FALLBACK_MODEL_LIST = [
+  'zai-org/GLM-5.3-Flash',
+  'deepseek-ai/DeepSeek-V4-Flash-0731',
+  'MiniMaxAI/MiniMax-M2.7',
+];
+const UNAVAILABLE_MODELS = new Set([
+  'Qwen/Qwen3.8-Flash-Next',
+  'moonshotai/Kimi-K2.6',
+  'zai-org/GLM-5.2-FP8',
+]);
+const DEFAULT_DAHL_MODEL = process.env.DAHL_MODEL?.trim() || FALLBACK_MODEL_LIST[0];
+const DAHL_ATTEMPT_TIMEOUT_MS = 35_000;
 
 const TONE_LABELS: Record<string, string> = {
   breaking: 'خبر فوری، کوتاه، کوبنده و دقیق بدون اغراق زرد',
@@ -35,6 +46,35 @@ const HUMAN_JOURNALIST_SYSTEM = `
 8. فقط یک شیء JSON معتبر برگردانید و هیچ توضیح اضافه‌ای بیرون از JSON ننویسید.
 `.trim();
 
+function isTimeoutError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { name?: unknown; message?: unknown; cause?: { name?: unknown; message?: unknown } };
+  const name = typeof err.name === 'string' ? err.name : '';
+  const message = typeof err.message === 'string' ? err.message : '';
+  const causeName = typeof err.cause?.name === 'string' ? err.cause.name : '';
+  const causeMessage = typeof err.cause?.message === 'string' ? err.cause.message : '';
+  if (name === 'TimeoutError' || name === 'AbortError' || causeName === 'TimeoutError' || causeName === 'AbortError') {
+    return true;
+  }
+  return /timed?\s*out|aborted due to timeout|operation was aborted/i.test(`${message} ${causeMessage}`);
+}
+
+function extractMessageText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part === 'object' && 'text' in part && typeof part.text === 'string') {
+          return part.text;
+        }
+        return '';
+      })
+      .join('');
+  }
+  return '';
+}
+
 function stripThinkingAndExtractJson(raw: string): Record<string, unknown> {
   const withoutThink = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
   const fencedMatch = withoutThink.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -48,54 +88,65 @@ function stripThinkingAndExtractJson(raw: string): Record<string, unknown> {
   return JSON.parse(slice) as Record<string, unknown>;
 }
 
-async function resolveFallbackModel(): Promise<string | null> {
+async function resolveAvailableModels(): Promise<string[]> {
   try {
     const res = await fetch(`${DAHL_BASE_URL}/models`, {
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return FALLBACK_MODEL_LIST;
     const data = (await res.json()) as { data?: Array<{ id?: string }> };
-    const firstId = data.data?.find((m) => typeof m.id === 'string' && m.id.trim())?.id;
-    return firstId ?? null;
+    const ids = (data.data ?? [])
+      .map((m) => (typeof m.id === 'string' ? m.id.trim() : ''))
+      .filter((id) => Boolean(id) && !UNAVAILABLE_MODELS.has(id));
+    return ids.length > 0 ? ids : FALLBACK_MODEL_LIST;
   } catch {
-    return null;
+    return FALLBACK_MODEL_LIST;
   }
 }
 
 async function callDahlChatCompletion(
   apiKey: string,
   model: string,
+  format: 'story' | 'carousel',
   systemPrompt: string,
   userPrompt: string,
-): Promise<{ ok: boolean; status: number; text: string; error?: string }> {
-  const response = await fetch(`${DAHL_BASE_URL}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      temperature: 0.65,
-      response_format: { type: 'json_object' },
-    }),
-    signal: AbortSignal.timeout(45000),
-  });
+): Promise<{ ok: boolean; status: number; text: string; timedOut?: boolean; error?: string }> {
+  try {
+    const response = await fetch(`${DAHL_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        temperature: 0.65,
+        max_tokens: format === 'carousel' ? 2200 : 1200,
+        stream: false,
+      }),
+      signal: AbortSignal.timeout(DAHL_ATTEMPT_TIMEOUT_MS),
+    });
 
-  if (!response.ok) {
-    const errBody = await response.text().catch(() => '');
-    return { ok: false, status: response.status, text: '', error: errBody };
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => '');
+      return { ok: false, status: response.status, text: '', error: errBody };
+    }
+
+    const data = (await response.json()) as {
+      choices?: Array<{ message?: { content?: unknown } }>;
+    };
+    const content = extractMessageText(data.choices?.[0]?.message?.content);
+    return { ok: true, status: response.status, text: content };
+  } catch (err) {
+    if (isTimeoutError(err)) {
+      return { ok: false, status: 504, text: '', timedOut: true, error: 'timeout' };
+    }
+    throw err;
   }
-
-  const data = (await response.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const content = data.choices?.[0]?.message?.content ?? '';
-  return { ok: true, status: response.status, text: content };
 }
 
 async function startServer() {
@@ -114,6 +165,7 @@ async function startServer() {
       mediaName?: unknown;
       slideCount?: unknown;
       sourceHint?: unknown;
+      model?: unknown;
     };
 
     const summary = typeof body.summary === 'string' ? body.summary.trim() : '';
@@ -126,6 +178,8 @@ async function startServer() {
       ? Math.min(7, Math.max(3, Math.round(slideCountRaw)))
       : 5;
     const sourceHint = typeof body.sourceHint === 'string' ? body.sourceHint.trim() : '';
+    const requestedModel =
+      typeof body.model === 'string' && body.model.trim() ? body.model.trim() : DEFAULT_DAHL_MODEL;
 
     if (summary.length < 10) {
       res.status(400).json({
@@ -194,20 +248,32 @@ ${sourceHint ? `منبع یادداشت: ${sourceHint}` : ''}
 `.trim();
 
     try {
+      const initialModel = UNAVAILABLE_MODELS.has(requestedModel)
+        ? DEFAULT_DAHL_MODEL
+        : requestedModel;
+      let modelUsed = initialModel;
+
       let result = await callDahlChatCompletion(
         apiKey,
-        DEFAULT_DAHL_MODEL,
+        initialModel,
+        format,
         HUMAN_JOURNALIST_SYSTEM,
         userPrompt,
       );
 
-      // If configured model isn't found on Dahl, discover an active model automatically
-      if (!result.ok && result.status === 404) {
-        const fallbackModel = await resolveFallbackModel();
-        if (fallbackModel && fallbackModel !== DEFAULT_DAHL_MODEL) {
+      // If requested model timed out, wasn't found, or returned 5xx, try one other active model
+      if (!result.ok && (result.timedOut || result.status === 404 || result.status >= 500)) {
+        const availableModels = await resolveAvailableModels();
+        const fallbackModel = availableModels.find((m) => m !== initialModel) ?? null;
+        if (fallbackModel) {
+          console.warn(
+            `Dahl model ${initialModel} failed (${result.timedOut ? 'timeout' : result.status}); retrying with ${fallbackModel}`,
+          );
+          modelUsed = fallbackModel;
           result = await callDahlChatCompletion(
             apiKey,
             fallbackModel,
+            format,
             HUMAN_JOURNALIST_SYSTEM,
             userPrompt,
           );
@@ -215,6 +281,14 @@ ${sourceHint ? `منبع یادداشت: ${sourceHint}` : ''}
       }
 
       if (!result.ok) {
+        if (result.timedOut) {
+          console.warn(`Dahl API timed out on ${modelUsed}`);
+          res.status(504).json({
+            error:
+              'پاسخ‌دهی مدل‌های سرویس Dahl بیش از حد طول کشید. لطفاً چند لحظه بعد دوباره امتحان کنید یا مدل دیگری مثل GLM-5.3-Flash یا DeepSeek-V4-Flash انتخاب کنید.',
+          });
+          return;
+        }
         console.error('Dahl API error:', result.status, result.error?.slice(0, 300));
         if (result.status === 401 || result.status === 403) {
           res.status(result.status).json({
@@ -234,9 +308,26 @@ ${sourceHint ? `منبع یادداشت: ${sourceHint}` : ''}
         return;
       }
 
-      const parsed = stripThinkingAndExtractJson(result.text);
-      res.json({ format, result: parsed });
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = stripThinkingAndExtractJson(result.text);
+      } catch {
+        res.status(502).json({
+          error: 'پاسخ دریافت‌شده از مدل قابل خواندن نبود. دوباره تلاش کنید یا مدل دیگری انتخاب کنید.',
+        });
+        return;
+      }
+
+      res.json({ format, modelUsed, result: parsed });
     } catch (error) {
+      if (isTimeoutError(error)) {
+        console.warn('Dahl API timed out (outer handler)');
+        res.status(504).json({
+          error:
+            'پاسخ‌دهی مدل‌های سرویس Dahl بیش از حد طول کشید. لطفاً چند لحظه بعد دوباره امتحان کنید یا مدل دیگری انتخاب کنید.',
+        });
+        return;
+      }
       const message = error instanceof Error ? error.message : 'خطای نامشخص در ارتباط با سرویس هوش مصنوعی';
       console.error('AI writer error:', message);
       res.status(500).json({

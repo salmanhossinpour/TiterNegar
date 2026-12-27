@@ -106,6 +106,7 @@ export const DEFAULT_BRAND_KIT: BrandKit = {
   showLogo: true,
   showHandle: true,
   showDate: true,
+  fontFamily: 'vazirmatn',
 };
 
 export const DEFAULT_STORY_DRAFT: StoryDraft = {

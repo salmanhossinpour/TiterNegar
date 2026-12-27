@@ -3,6 +3,7 @@ import { ChevronLeft, ImageOff } from 'lucide-react';
 import type { BrandKit, CarouselAspect, CarouselSlide, CarouselThemeId } from '../types';
 import { CAROUSEL_THEMES } from '../data/presets';
 import { getMediaMonogram, toPersianDigits } from '../utils/newsLogic';
+import { getFontCssFamily } from '../utils/fontLoader';
 
 interface CarouselCanvasProps {
   slide: CarouselSlide;
@@ -45,7 +46,11 @@ export const CarouselCanvas: React.FC<CarouselCanvasProps> = ({
       className={`relative w-full overflow-hidden rounded-xl border border-neutral-200 select-none shadow-sm ${
         aspect === '1:1' ? 'aspect-square' : 'aspect-[4/5]'
       }`}
-      style={{ backgroundColor: theme.bg, color: fgColor }}
+      style={{
+        backgroundColor: theme.bg,
+        color: fgColor,
+        fontFamily: getFontCssFamily(brand.fontFamily),
+      }}
     >
       <div className="h-1.5 w-full relative z-20" style={{ backgroundColor: brand.accentColor }} />
 

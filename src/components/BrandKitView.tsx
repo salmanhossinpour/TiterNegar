@@ -6,6 +6,8 @@ import { getMediaMonogram } from '../utils/newsLogic';
 import { compressImageFile } from '../utils/imageCompress';
 import { StoryCanvas } from './StoryCanvas';
 import { CarouselCanvas } from './CarouselCanvas';
+import { FontPicker } from './FontPicker';
+import { DEFAULT_FONT_ID } from '../data/fontbazFonts';
 
 interface BrandKitViewProps {
   brand: BrandKit;
@@ -251,6 +253,14 @@ export const BrandKitView: React.FC<BrandKitViewProps> = ({
               );
             })}
           </div>
+        </div>
+
+        {/* FontBaz Persian Fonts Selector */}
+        <div className="pt-4 border-t border-neutral-200">
+          <FontPicker
+            value={brand.fontFamily || DEFAULT_FONT_ID}
+            onChange={(fontId) => update('fontFamily', fontId)}
+          />
         </div>
 
         {/* Logo Placement & Visibility */}

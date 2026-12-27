@@ -7,17 +7,18 @@ import type {
 } from '../types';
 import { CAROUSEL_THEMES } from '../data/presets';
 import { getMediaMonogram, toPersianDigits } from './newsLogic';
+import { ensureFontLoaded, getFontCssFamily } from './fontLoader';
 
-const FONT_FAMILY = '"Vazirmatn", Tahoma, sans-serif';
-
-async function ensureFontsLoaded() {
+async function ensureFontsLoaded(fontId?: string): Promise<string> {
   if (typeof document !== 'undefined' && document.fonts) {
     try {
+      await ensureFontLoaded(fontId);
       await document.fonts.ready;
     } catch {
       // Ignore font API error and continue with fallback
     }
   }
+  return getFontCssFamily(fontId);
 }
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -131,6 +132,7 @@ async function drawBrandHeader(
   padX: number,
   isDark: boolean,
   dateText?: string,
+  FONT_FAMILY = '"Vazirmatn", Tahoma, sans-serif',
 ) {
   const logoImg = brand.showLogo && brand.logoDataUrl ? await loadImage(brand.logoDataUrl) : null;
   const textColor = isDark ? '#FFFFFF' : '#111318';
@@ -195,7 +197,7 @@ function triggerDownload(canvas: HTMLCanvasElement, filename: string) {
 }
 
 export async function exportStoryPng(story: StoryDraft, brand: BrandKit): Promise<void> {
-  await ensureFontsLoaded();
+  const FONT_FAMILY = await ensureFontsLoaded(brand.fontFamily);
   const W = 1080;
   const H = 1920;
   const padX = 76;
@@ -230,7 +232,7 @@ export async function exportStoryPng(story: StoryDraft, brand: BrandKit): Promis
     ctx.fillStyle = scrimBottom;
     ctx.fillRect(0, 620, W, H - 620);
 
-    await drawBrandHeader(ctx, brand, W, 88, padX, true, story.dateText);
+    await drawBrandHeader(ctx, brand, W, 88, padX, true, story.dateText, FONT_FAMILY);
 
     // Kicker accent bar + text
     let y = 1060;
@@ -271,7 +273,7 @@ export async function exportStoryPng(story: StoryDraft, brand: BrandKit): Promis
     ctx.fillStyle = brand.accentColor;
     ctx.fillRect(0, 0, W, 16);
 
-    await drawBrandHeader(ctx, brand, W, 72, padX, false, story.dateText);
+    await drawBrandHeader(ctx, brand, W, 72, padX, false, story.dateText, FONT_FAMILY);
 
     const imgY = 200;
     const imgH = 820;
@@ -326,7 +328,7 @@ export async function exportStoryPng(story: StoryDraft, brand: BrandKit): Promis
     ctx.fillStyle = brand.accentColor;
     ctx.fillRect(0, 0, W, 16);
 
-    await drawBrandHeader(ctx, brand, W, 80, padX, true, story.dateText);
+    await drawBrandHeader(ctx, brand, W, 80, padX, true, story.dateText, FONT_FAMILY);
 
     ctx.fillStyle = 'rgba(255,255,255,0.72)';
     ctx.font = `700 34px ${FONT_FAMILY}`;
@@ -369,7 +371,7 @@ export async function exportStoryPng(story: StoryDraft, brand: BrandKit): Promis
     ctx.fillStyle = brand.accentColor;
     ctx.fillRect(0, 0, W, 16);
 
-    await drawBrandHeader(ctx, brand, W, 80, padX, false, story.dateText);
+    await drawBrandHeader(ctx, brand, W, 80, padX, false, story.dateText, FONT_FAMILY);
 
     ctx.fillStyle = brand.accentColor;
     ctx.font = `900 180px ${FONT_FAMILY}`;
@@ -404,7 +406,7 @@ export async function exportStoryPng(story: StoryDraft, brand: BrandKit): Promis
     ctx.fillStyle = brand.accentColor;
     ctx.fillRect(0, 0, W, 16);
 
-    await drawBrandHeader(ctx, brand, W, 80, padX, true, story.dateText);
+    await drawBrandHeader(ctx, brand, W, 80, padX, true, story.dateText, FONT_FAMILY);
 
     ctx.fillStyle = brand.accentColor;
     ctx.font = `700 32px ${FONT_FAMILY}`;
@@ -454,7 +456,7 @@ export async function exportCarouselSlidePng(
   aspect: CarouselAspect,
   brand: BrandKit,
 ): Promise<void> {
-  await ensureFontsLoaded();
+  const FONT_FAMILY = await ensureFontsLoaded(brand.fontFamily);
   const theme = CAROUSEL_THEMES.find((t) => t.id === themeId) ?? CAROUSEL_THEMES[0];
   const isDark = themeId !== 'paper' && themeId !== 'slate';
   const W = 1080;
@@ -489,7 +491,7 @@ export async function exportCarouselSlidePng(
     ctx.fillStyle = scrim;
     ctx.fillRect(0, 12, W, H - 12);
 
-    await drawBrandHeader(ctx, brand, W, 56, padX, true);
+    await drawBrandHeader(ctx, brand, W, 56, padX, true, undefined, FONT_FAMILY);
 
     let y = H - 520;
     ctx.fillStyle = brand.accentColor;
@@ -512,7 +514,7 @@ export async function exportCarouselSlidePng(
     const bl = wrapLines(ctx, slide.body, W - padX * 2, 2);
     drawLines(ctx, bl, W - padX, y, 52, 'right');
   } else {
-    await drawBrandHeader(ctx, brand, W, 56, padX, isDark);
+    await drawBrandHeader(ctx, brand, W, 56, padX, isDark, undefined, FONT_FAMILY);
 
     let y = 190;
 

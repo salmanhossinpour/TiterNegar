@@ -17,6 +17,7 @@ import type {
 } from '../types';
 import { EDITORIAL_PHOTOS, STORY_TEMPLATES } from '../data/presets';
 import { StoryCanvas } from './StoryCanvas';
+import { FontQuickSelect } from './FontQuickSelect';
 import { compressImageFile } from '../utils/imageCompress';
 import { countWords, toPersianDigits } from '../utils/newsLogic';
 
@@ -36,6 +37,7 @@ interface StoryStudioProps {
   exporting: boolean;
   onReset: () => void;
   onNotify: (msg: string) => void;
+  onFontChange?: (fontId: string) => void;
 }
 
 export const StoryStudio: React.FC<StoryStudioProps> = ({
@@ -51,6 +53,7 @@ export const StoryStudio: React.FC<StoryStudioProps> = ({
   exporting,
   onReset,
   onNotify,
+  onFontChange,
 }) => {
   const [mobileMode, setMobileMode] = useState<StoryMobileMode>('preview');
   const [mobileSection, setMobileSection] = useState<StoryMobileSection>('text');
@@ -234,6 +237,13 @@ export const StoryStudio: React.FC<StoryStudioProps> = ({
                 );
               })}
             </div>
+            {onFontChange && (
+              <FontQuickSelect
+                id="story-font-select"
+                value={brand.fontFamily}
+                onChange={onFontChange}
+              />
+            )}
           </div>
 
           {/* Text Fields */}

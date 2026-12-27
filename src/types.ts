@@ -19,6 +19,7 @@ export interface BrandKit {
   showLogo: boolean;
   showHandle: boolean;
   showDate: boolean;
+  fontFamily?: string;
 }
 
 export interface StoryDraft {
