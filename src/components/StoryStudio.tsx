@@ -18,6 +18,7 @@ import type {
 import { EDITORIAL_PHOTOS, STORY_TEMPLATES } from '../data/presets';
 import { StoryCanvas } from './StoryCanvas';
 import { FontQuickSelect } from './FontQuickSelect';
+import { WebImageSearch } from './WebImageSearch';
 import { compressImageFile } from '../utils/imageCompress';
 import { countWords, toPersianDigits } from '../utils/newsLogic';
 
@@ -95,7 +96,8 @@ export const StoryStudio: React.FC<StoryStudioProps> = ({
   };
 
   const headlineWords = countWords(story.headline);
-  const hasPhotoSlot = story.templateId !== 'quote' && story.templateId !== 'digest';
+  const isListTemplate = story.templateId === 'digest' || story.templateId === 'timeline';
+  const hasPhotoSlot = story.templateId !== 'quote' && !isListTemplate;
   const currentTemplate = STORY_TEMPLATES.find((t) => t.id === story.templateId);
 
   const showSection = (sec: StoryMobileSection) =>
@@ -323,9 +325,11 @@ export const StoryStudio: React.FC<StoryStudioProps> = ({
               </div>
             )}
 
-            {story.templateId === 'digest' ? (
+            {isListTemplate ? (
               <div className="space-y-2.5">
-                <span className="text-xs font-bold text-[#111318]">تیترهای مرور روز</span>
+                <span className="text-xs font-bold text-[#111318]">
+                  {story.templateId === 'timeline' ? 'مراحل گاه‌شمار خبر' : 'تیترهای مرور روز'}
+                </span>
                 {story.digestItems.map((item, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     <span className="w-7 text-center text-xs font-black text-[#C81E2B] tabular-nums shrink-0">
@@ -421,6 +425,14 @@ export const StoryStudio: React.FC<StoryStudioProps> = ({
                   );
                 })}
               </div>
+              <WebImageSearch
+                defaultQuery={story.kicker || story.headline}
+                selectedUrl={story.imageUrl}
+                onSelect={(url) => {
+                  update('imageUrl', url);
+                  onNotify('تصویر انتخاب‌شده از وب روی استوری اعمال شد.');
+                }}
+              />
             </div>
           )}
 
@@ -587,5 +599,6 @@ export function applyAIStoryToDraft(current: StoryDraft, result: AIStoryResult):
     statLabel: result.statLabel || current.statLabel,
     source: result.source || current.source,
     caption: result.caption || current.caption,
+    imageUrl: result.imageUrl || current.imageUrl,
   };
 }

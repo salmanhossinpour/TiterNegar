@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ImageOff } from 'lucide-react';
 import type { BrandKit, StoryDraft } from '../types';
 import { getMediaMonogram, toPersianDigits } from '../utils/newsLogic';
@@ -15,18 +15,24 @@ function BrandHeader({
   dark,
   dateText,
   compact,
+  textColor,
+  mutedColor,
 }: {
   brand: BrandKit;
   dark: boolean;
   dateText: string;
   compact?: boolean;
+  textColor?: string;
+  mutedColor?: string;
 }) {
   const alignLeft = brand.logoPosition === 'top-left';
   return (
     <div
       className={`flex items-center justify-between gap-2 ${alignLeft ? 'flex-row-reverse' : 'flex-row'}`}
     >
-      <div className={`flex items-center gap-2 min-w-0 ${alignLeft ? 'flex-row-reverse text-left' : 'flex-row text-right'}`}>
+      <div
+        className={`flex items-center gap-2 min-w-0 ${alignLeft ? 'flex-row-reverse text-left' : 'flex-row text-right'}`}
+      >
         {brand.showLogo && (
           <div
             className={`${compact ? 'w-6 h-6 text-[10px]' : 'w-8 h-8 text-xs'} rounded-md overflow-hidden shrink-0 flex items-center justify-center font-extrabold text-white`}
@@ -46,14 +52,16 @@ function BrandHeader({
         )}
         <div className="min-w-0 leading-tight">
           <div
-            className={`${compact ? 'text-[10px]' : 'text-xs'} font-extrabold truncate ${dark ? 'text-white' : 'text-[#111318]'}`}
+            className={`${compact ? 'text-[10px]' : 'text-xs'} font-extrabold truncate`}
+            style={{ color: textColor ?? (dark ? '#FFFFFF' : '#111318') }}
           >
             {brand.mediaName || 'رسانه خبری'}
           </div>
           {brand.showHandle && brand.handle && (
             <div
               dir="ltr"
-              className={`${compact ? 'text-[8px]' : 'text-[10px]'} truncate ${dark ? 'text-white/70' : 'text-[#5B6270]'} ${alignLeft ? 'text-left' : 'text-right'}`}
+              className={`${compact ? 'text-[8px]' : 'text-[10px]'} truncate ${alignLeft ? 'text-left' : 'text-right'}`}
+              style={{ color: mutedColor ?? (dark ? 'rgba(255,255,255,0.7)' : '#5B6270') }}
             >
               {brand.handle}
             </div>
@@ -62,7 +70,10 @@ function BrandHeader({
       </div>
 
       {brand.showDate && dateText && !compact && (
-        <span className={`text-[10px] shrink-0 whitespace-nowrap ${dark ? 'text-white/75' : 'text-[#5B6270]'}`}>
+        <span
+          className="text-[10px] shrink-0 whitespace-nowrap"
+          style={{ color: mutedColor ?? (dark ? 'rgba(255,255,255,0.75)' : '#5B6270') }}
+        >
           {dateText}
         </span>
       )}
@@ -72,6 +83,10 @@ function BrandHeader({
 
 export const StoryCanvas: React.FC<StoryCanvasProps> = ({ story, brand, compact = false }) => {
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [story.imageUrl]);
 
   const hasPhoto = Boolean(story.imageUrl) && !imgError;
 
@@ -125,11 +140,147 @@ export const StoryCanvas: React.FC<StoryCanvasProps> = ({ story, brand, compact 
                 {story.body}
               </p>
             )}
-            <div className={`pt-2.5 border-t border-white/20 flex items-center justify-between gap-2 ${compact ? 'text-[8px]' : 'text-[10px]'} text-white/75`}>
+            <div
+              className={`pt-2.5 border-t border-white/20 flex items-center justify-between gap-2 ${compact ? 'text-[8px]' : 'text-[10px]'} text-white/75`}
+            >
               <span className="truncate">{story.source || brand.mediaName}</span>
               {brand.website && !compact && (
-                <span dir="ltr" className="shrink-0">{brand.website}</span>
+                <span dir="ltr" className="shrink-0">
+                  {brand.website}
+                </span>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {story.templateId === 'urgent' && (
+        <div className="relative h-full w-full flex flex-col bg-[#0C0E13] text-white">
+          <div
+            className={`w-full shrink-0 flex items-center justify-between ${compact ? 'px-3 py-1.5 text-[8px]' : 'px-5 py-2.5 text-[11px]'} font-black text-white`}
+            style={{ backgroundColor: brand.accentColor }}
+          >
+            <span>{story.kicker || 'فوری و زنده'}</span>
+            {!compact && <span className="tabular-nums opacity-90">{story.dateText}</span>}
+          </div>
+          <div className="relative w-full h-[46%] shrink-0 overflow-hidden bg-slate-900">
+            {renderPhoto('h-full w-full object-cover')}
+            <div className="absolute inset-0 bg-gradient-to-t from-[#0C0E13] via-transparent to-black/30" />
+          </div>
+          <div className={`flex-1 flex flex-col justify-between min-h-0 ${compact ? 'p-3' : 'p-5'}`}>
+            <BrandHeader brand={brand} dark dateText="" compact={compact} />
+            <div className="space-y-2.5 my-auto">
+              <div className="h-[2px] w-14" style={{ backgroundColor: brand.accentColor }} />
+              <h2
+                className={`${compact ? 'text-xs leading-snug' : 'text-[21px] leading-[1.38]'} font-black text-white [text-wrap:balance]`}
+              >
+                {story.headline}
+              </h2>
+              {!compact && (
+                <p className="text-[12px] leading-[1.7] text-white/80 line-clamp-3">
+                  {story.body}
+                </p>
+              )}
+            </div>
+            <div
+              className={`pt-2.5 border-t border-white/15 flex items-center justify-between gap-2 ${compact ? 'text-[8px]' : 'text-[10px]'} text-white/70`}
+            >
+              <span className="truncate">{story.source || brand.mediaName}</span>
+              {brand.website && !compact && (
+                <span dir="ltr" className="shrink-0">
+                  {brand.website}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {story.templateId === 'broadsheet' && (
+        <div className="relative h-full w-full flex flex-col bg-[#FBF9F5] text-[#1C1917]">
+          <div className={`${compact ? 'p-3' : 'p-5'} flex-1 flex flex-col min-h-0 gap-2.5`}>
+            <BrandHeader
+              brand={brand}
+              dark={false}
+              dateText={story.dateText}
+              compact={compact}
+              textColor="#1C1917"
+              mutedColor="#57534E"
+            />
+            <div className="space-y-[3px] shrink-0">
+              <div className="h-[2px] w-full bg-[#1C1917]" />
+              <div className="h-[1px] w-full bg-[#D6CEBE]" />
+            </div>
+            <div className="space-y-1.5">
+              <div
+                className={`${compact ? 'text-[8px]' : 'text-[11px]'} font-bold`}
+                style={{ color: brand.accentColor }}
+              >
+                {story.kicker || 'صفحه نخست'}
+              </div>
+              <h2
+                className={`${compact ? 'text-xs leading-snug' : 'text-[20px] leading-[1.36]'} font-black text-[#1C1917] [text-wrap:balance]`}
+              >
+                {story.headline}
+              </h2>
+            </div>
+            <div className="w-full aspect-[4/3] overflow-hidden border border-[#D6CEBE] bg-[#F2ECE3] shrink-0">
+              {renderPhoto('h-full w-full object-cover')}
+            </div>
+            {!compact && (
+              <p className="text-[12px] leading-[1.75] text-[#44403C] line-clamp-4 flex-1">
+                {story.body}
+              </p>
+            )}
+            <div className="mt-auto pt-2 border-t border-[#D6CEBE] flex items-center justify-between gap-2 text-[10px] text-[#57534E]">
+              <span className="truncate">{story.source || brand.mediaName}</span>
+              {brand.website && !compact && (
+                <span dir="ltr" className="shrink-0">
+                  {brand.website}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {story.templateId === 'split' && (
+        <div className="relative h-full w-full flex flex-col bg-[#14181F] text-white">
+          <div className="h-1.5 w-full shrink-0" style={{ backgroundColor: brand.accentColor }} />
+          <div className={`${compact ? 'p-3' : 'p-4'} flex-1 flex flex-col gap-3 min-h-0`}>
+            <BrandHeader brand={brand} dark dateText={story.dateText} compact={compact} />
+            <div className="relative w-full h-[50%] rounded-lg overflow-hidden bg-slate-800 shrink-0">
+              {renderPhoto('h-full w-full object-cover')}
+            </div>
+            <div
+              className={`flex-1 flex flex-col justify-between rounded-lg border border-white/10 bg-[#1B2029] ${compact ? 'p-2.5' : 'p-4'} min-h-0`}
+            >
+              <div className="space-y-1.5">
+                <div
+                  className={`${compact ? 'text-[8px]' : 'text-[11px]'} font-bold`}
+                  style={{ color: brand.accentColor }}
+                >
+                  {story.kicker || 'گزارش ویژه'}
+                </div>
+                <h2
+                  className={`${compact ? 'text-[11px] leading-snug' : 'text-[18px] leading-[1.4]'} font-extrabold text-white [text-wrap:balance]`}
+                >
+                  {story.headline}
+                </h2>
+                {!compact && (
+                  <p className="text-[11.5px] leading-[1.68] text-white/80 line-clamp-3">
+                    {story.body}
+                  </p>
+                )}
+              </div>
+              <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2 text-[10px] text-white/65">
+                <span className="truncate">{story.source || brand.mediaName}</span>
+                {brand.website && !compact && (
+                  <span dir="ltr" className="shrink-0">
+                    {brand.website}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -162,7 +313,9 @@ export const StoryCanvas: React.FC<StoryCanvasProps> = ({ story, brand, compact 
                   </p>
                 )}
               </div>
-              <div className={`pt-2 border-t border-neutral-200 flex items-center justify-between ${compact ? 'text-[8px]' : 'text-[10px]'} text-[#5B6270]`}>
+              <div
+                className={`pt-2 border-t border-neutral-200 flex items-center justify-between ${compact ? 'text-[8px]' : 'text-[10px]'} text-[#5B6270]`}
+              >
                 <span className="truncate">{story.source || brand.mediaName}</span>
                 {brand.website && !compact && <span dir="ltr">{brand.website}</span>}
               </div>
@@ -207,7 +360,9 @@ export const StoryCanvas: React.FC<StoryCanvasProps> = ({ story, brand, compact 
                 </>
               )}
             </div>
-            <div className={`pt-2 border-t border-white/15 flex items-center justify-between ${compact ? 'text-[8px]' : 'text-[10px]'} text-white/70`}>
+            <div
+              className={`pt-2 border-t border-white/15 flex items-center justify-between ${compact ? 'text-[8px]' : 'text-[10px]'} text-white/70`}
+            >
               <span className="truncate">{story.source || brand.mediaName}</span>
             </div>
           </div>
@@ -239,7 +394,9 @@ export const StoryCanvas: React.FC<StoryCanvasProps> = ({ story, brand, compact 
                 </p>
               )}
             </div>
-            <div className={`pt-2 border-t border-neutral-200 flex items-center justify-between ${compact ? 'text-[8px]' : 'text-[10px]'} text-[#5B6270]`}>
+            <div
+              className={`pt-2 border-t border-neutral-200 flex items-center justify-between ${compact ? 'text-[8px]' : 'text-[10px]'} text-[#5B6270]`}
+            >
               <span className="truncate">{story.source || brand.mediaName}</span>
             </div>
           </div>
@@ -275,15 +432,78 @@ export const StoryCanvas: React.FC<StoryCanvasProps> = ({ story, brand, compact 
                       >
                         {toPersianDigits(`۰${idx + 1}`)}
                       </span>
-                      <span className={`${compact ? 'text-[9px] leading-snug' : 'text-[13px] leading-[1.6]'} font-medium text-white/95`}>
+                      <span
+                        className={`${compact ? 'text-[9px] leading-snug' : 'text-[13px] leading-[1.6]'} font-medium text-white/95`}
+                      >
                         {item}
                       </span>
                     </div>
                   ))}
               </div>
             </div>
-            <div className={`pt-2 border-t border-white/15 flex items-center justify-between ${compact ? 'text-[8px]' : 'text-[10px]'} text-white/70`}>
+            <div
+              className={`pt-2 border-t border-white/15 flex items-center justify-between ${compact ? 'text-[8px]' : 'text-[10px]'} text-white/70`}
+            >
               <span className="truncate">{story.source || brand.mediaName}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {story.templateId === 'timeline' && (
+        <div className="relative h-full w-full flex flex-col bg-[#0F172A] text-white">
+          <div className="h-1.5 w-full shrink-0" style={{ backgroundColor: brand.accentColor }} />
+          <div className={`flex-1 flex flex-col justify-between ${compact ? 'p-3' : 'p-5'}`}>
+            <BrandHeader
+              brand={brand}
+              dark
+              dateText={story.dateText}
+              compact={compact}
+              mutedColor="#94A3B8"
+            />
+            <div className="space-y-4 my-auto">
+              <div className="space-y-1.5">
+                <div
+                  className={`${compact ? 'text-[9px]' : 'text-xs'} font-bold`}
+                  style={{ color: brand.accentColor }}
+                >
+                  {story.kicker || 'گاه‌شمار خبر'}
+                </div>
+                <h2 className={`${compact ? 'text-xs' : 'text-[19px]'} font-black leading-[1.38] text-white [text-wrap:balance]`}>
+                  {story.headline}
+                </h2>
+              </div>
+              <div className="relative space-y-3.5 pr-7">
+                <div className="absolute top-2 bottom-2 right-2.5 w-px bg-white/20" aria-hidden="true" />
+                {story.digestItems
+                  .filter((item) => item.trim())
+                  .slice(0, compact ? 2 : 4)
+                  .map((item, idx) => (
+                    <div key={idx} className="relative">
+                      <span
+                        className="absolute -right-7 top-0.5 w-5 h-5 rounded-md text-[10px] font-black text-white flex items-center justify-center tabular-nums"
+                        style={{ backgroundColor: brand.accentColor }}
+                      >
+                        {toPersianDigits(idx + 1)}
+                      </span>
+                      <p
+                        className={`${compact ? 'text-[9px] leading-snug' : 'text-[12.5px] leading-[1.65]'} font-medium text-slate-100`}
+                      >
+                        {item}
+                      </p>
+                    </div>
+                  ))}
+              </div>
+            </div>
+            <div
+              className={`pt-2 border-t border-white/15 flex items-center justify-between ${compact ? 'text-[8px]' : 'text-[10px]'} text-slate-400`}
+            >
+              <span className="truncate">{story.source || brand.mediaName}</span>
+              {brand.website && !compact && (
+                <span dir="ltr" className="shrink-0">
+                  {brand.website}
+                </span>
+              )}
             </div>
           </div>
         </div>

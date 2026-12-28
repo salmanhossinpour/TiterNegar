@@ -1,6 +1,8 @@
 import 'dotenv/config';
+import dns from 'node:dns/promises';
 import express from 'express';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -149,12 +151,320 @@ async function callDahlChatCompletion(
   }
 }
 
+const BLOCKED_STOCK_HOSTS = [
+  'shutterstock.com',
+  'dreamstime.com',
+  'istockphoto.com',
+  'gettyimages.com',
+  'alamy.com',
+  '123rf.com',
+  'depositphotos.com',
+  'vecteezy.com',
+  'stockcake.com',
+  'ftcdn.net',
+  'stock.adobe.com',
+  'bigstockphoto.com',
+  'canstockphoto.com',
+];
+
+function isPrivateOrLocalIp(ip: string): boolean {
+  if (!ip) return true;
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      a >= 224
+    );
+  }
+  if (net.isIPv6(ip)) {
+    const normalized = ip.toLowerCase();
+    return (
+      normalized === '::1' ||
+      normalized === '::' ||
+      normalized.startsWith('fc') ||
+      normalized.startsWith('fd') ||
+      normalized.startsWith('fe80') ||
+      normalized.startsWith('::ffff:127.') ||
+      normalized.startsWith('::ffff:10.') ||
+      normalized.startsWith('::ffff:192.168.') ||
+      normalized.startsWith('::ffff:169.254.')
+    );
+  }
+  return true;
+}
+
+function isBlockedHostName(hostname: string): boolean {
+  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!lower || lower === 'localhost' || lower.endsWith('.local') || lower.endsWith('.internal')) {
+    return true;
+  }
+  if (net.isIP(lower)) return isPrivateOrLocalIp(lower);
+  return false;
+}
+
+function isSafeHttpsUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && !isBlockedHostName(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isBlockedStockHost(raw: string): boolean {
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    return BLOCKED_STOCK_HOSTS.some((b) => host.includes(b));
+  } catch {
+    return true;
+  }
+}
+
+interface ServerImageResult {
+  id: string;
+  title: string;
+  imageUrl: string;
+  thumbUrl: string;
+  source: string;
+  width?: number;
+  height?: number;
+}
+
+async function searchDuckDuckGoImages(query: string, limit: number): Promise<ServerImageResult[]> {
+  const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+  try {
+    const landing = await fetch(
+      `https://duckduckgo.com/?q=${encodeURIComponent(query)}&iax=images&ia=images`,
+      { headers: { 'User-Agent': ua }, signal: AbortSignal.timeout(7000) },
+    );
+    if (!landing.ok) return [];
+    const html = await landing.text();
+    const match = html.match(/vqd=['"]?([0-9-]+)['"]?/);
+    if (!match?.[1]) return [];
+    const vqd = match[1];
+
+    const res = await fetch(
+      `https://duckduckgo.com/i.js?l=us-en&o=json&q=${encodeURIComponent(query)}&vqd=${encodeURIComponent(vqd)}&f=,,,&p=1`,
+      {
+        headers: { 'User-Agent': ua, Referer: 'https://duckduckgo.com/' },
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      results?: Array<{
+        title?: string;
+        image?: string;
+        thumbnail?: string;
+        source?: string;
+        width?: number;
+        height?: number;
+      }>;
+    };
+    const out: ServerImageResult[] = [];
+    for (const [idx, item] of (data.results ?? []).entries()) {
+      const img = item.image?.trim() || '';
+      if (!isSafeHttpsUrl(img) || isBlockedStockHost(img)) continue;
+      if (/\.(svg|gif)(\?|$)/i.test(img)) continue;
+      out.push({
+        id: `ddg-${idx}-${img.slice(-12)}`,
+        title: (item.title || query).trim(),
+        imageUrl: img,
+        thumbUrl: isSafeHttpsUrl(item.thumbnail || '') ? String(item.thumbnail) : img,
+        source: 'جستجوی وب',
+        width: item.width,
+        height: item.height,
+      });
+      if (out.length >= limit * 2) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function searchWikipediaImagesServer(
+  query: string,
+  lang: 'fa' | 'en',
+  limit: number,
+): Promise<ServerImageResult[]> {
+  try {
+    const endpoint =
+      `https://${lang}.wikipedia.org/w/api.php?action=query&format=json` +
+      `&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=${Math.min(10, limit * 2)}` +
+      `&prop=pageimages&piprop=thumbnail|original&pithumbsize=1200`;
+    const res = await fetch(endpoint, {
+      headers: { 'User-Agent': 'TitrNegarNewsStudio/1.0 (editorial image search)' },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      query?: {
+        pages?: Record<
+          string,
+          {
+            pageid?: number;
+            title?: string;
+            thumbnail?: { source?: string; width?: number; height?: number };
+            original?: { source?: string; width?: number; height?: number };
+          }
+        >;
+      };
+    };
+    const out: ServerImageResult[] = [];
+    for (const p of Object.values(data.query?.pages ?? {})) {
+      const thumb = p.thumbnail?.source || '';
+      const orig = p.original?.source || '';
+      const url = orig && !/\.svg(\?|$)/i.test(orig) ? orig : thumb;
+      if (!isSafeHttpsUrl(url) || /\.svg(\?|$)/i.test(url)) continue;
+      if (/placeholder|logo|icon|flag_of/i.test(url)) continue;
+      out.push({
+        id: `wiki-${lang}-${p.pageid ?? out.length}`,
+        title: p.title || query,
+        imageUrl: url,
+        thumbUrl: isSafeHttpsUrl(thumb) && !/\.svg(\?|$)/i.test(thumb) ? thumb : url,
+        source: lang === 'fa' ? 'ویکی‌پدیا فارسی' : 'ویکی‌پدیا',
+        width: p.thumbnail?.width || p.original?.width,
+        height: p.thumbnail?.height || p.original?.height,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function searchOpenverseImagesServer(query: string, limit: number): Promise<ServerImageResult[]> {
+  try {
+    const res = await fetch(
+      `https://api.openverse.org/v1/images/?q=${encodeURIComponent(query)}&page_size=${Math.min(10, limit)}`,
+      { signal: AbortSignal.timeout(7000) },
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      results?: Array<{
+        id?: string;
+        title?: string;
+        url?: string;
+        thumbnail?: string;
+        source?: string;
+        width?: number;
+        height?: number;
+      }>;
+    };
+    return (data.results ?? [])
+      .filter((r) => isSafeHttpsUrl(r.url || '') && !isBlockedStockHost(r.url || ''))
+      .map((r, idx) => ({
+        id: `ov-${r.id ?? idx}`,
+        title: (r.title || query).trim(),
+        imageUrl: String(r.url),
+        thumbUrl: isSafeHttpsUrl(r.thumbnail || '') ? String(r.thumbnail) : String(r.url),
+        source: 'اوپن‌ورس',
+        width: r.width,
+        height: r.height,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function dedupeServerImages(items: ServerImageResult[], limit: number): ServerImageResult[] {
+  const seen = new Set<string>();
+  const out: ServerImageResult[] = [];
+  for (const item of items) {
+    const key = item.imageUrl.split('?')[0].toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  app.get('/api/images/search', async (req, res) => {
+    const qRaw = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const limitRaw = Number(req.query.limit);
+    const limit = Number.isFinite(limitRaw) ? Math.min(12, Math.max(1, Math.round(limitRaw))) : 6;
+    const query = qRaw.replace(/[«»"'`]/g, ' ').replace(/\s+/g, ' ').trim();
+
+    if (query.length < 2) {
+      res.status(400).json({ error: 'عبارت جستجوی تصویر خیلی کوتاه است.', results: [] });
+      return;
+    }
+
+    const hasPersian = /[\u0600-\u06FF]/.test(query);
+    const [ddgResults, wikiResults] = await Promise.all([
+      searchDuckDuckGoImages(query, limit),
+      searchWikipediaImagesServer(query, hasPersian ? 'fa' : 'en', limit),
+    ]);
+
+    let combined = dedupeServerImages([...ddgResults, ...wikiResults], limit);
+    if (combined.length < Math.min(3, limit)) {
+      const ovResults = await searchOpenverseImagesServer(query, limit);
+      combined = dedupeServerImages([...combined, ...ovResults], limit);
+    }
+
+    res.json({ query, results: combined });
+  });
+
+  app.get('/api/images/proxy', async (req, res) => {
+    const targetRaw = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!isSafeHttpsUrl(targetRaw)) {
+      res.status(400).json({ error: 'آدرس تصویر معتبر نیست.' });
+      return;
+    }
+    try {
+      const parsed = new URL(targetRaw);
+      const resolved = await dns.lookup(parsed.hostname, { all: true });
+      if (resolved.length === 0 || resolved.some((entry) => isPrivateOrLocalIp(entry.address))) {
+        res.status(403).json({ error: 'دسترسی به این نشانی مجاز نیست.' });
+        return;
+      }
+
+      const upstream = await fetch(targetRaw, {
+        headers: { 'User-Agent': 'TitrNegarNewsStudio/1.0' },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!upstream.ok) {
+        res.status(502).json({ error: 'دریافت تصویر ناموفق بود.' });
+        return;
+      }
+      const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.startsWith('image/') || contentType.includes('svg')) {
+        res.status(415).json({ error: 'فرمت فایل تصویری مجاز نیست.' });
+        return;
+      }
+      const len = Number(upstream.headers.get('content-length') || 0);
+      if (len > 8 * 1024 * 1024) {
+        res.status(413).json({ error: 'حجم تصویر بیشتر از حد مجاز است.' });
+        return;
+      }
+      const buffer = Buffer.from(await upstream.arrayBuffer());
+      if (buffer.length > 8 * 1024 * 1024) {
+        res.status(413).json({ error: 'حجم تصویر بیشتر از حد مجاز است.' });
+        return;
+      }
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.send(buffer);
+    } catch {
+      res.status(502).json({ error: 'دریافت تصویر با خطا مواجه شد.' });
+    }
   });
 
   app.post('/api/ai/write-news', async (req, res) => {
@@ -215,7 +525,8 @@ ${sourceHint ? `منبع یادداشت: ${sourceHint}` : ''}
   "statValue": "اگر عددی یا درصدی در یادداشت هست همان را کوتاه بنویس، وگرنه رشته خالی",
   "statLabel": "توضیح بسیار کوتاه برای عدد بالا، وگرنه رشته خالی",
   "source": "منبع پیشنهادی کوتاه",
-  "caption": "متن مکمل کوتاه برای اشتراک‌گذاری"
+  "caption": "متن مکمل کوتاه برای اشتراک‌گذاری",
+  "imageQuery": "2 to 4 concise English keywords for finding a real editorial news photo of this topic"
 }
 `.trim()
         : `
@@ -234,6 +545,7 @@ ${sourceHint ? `منبع یادداشت: ${sourceHint}` : ''}
 {
   "kicker": "موضوع اصلی پرونده",
   "caption": "کپشن طبیعی و کوتاه برای اینستاگرام",
+  "imageQuery": "2 to 4 concise English keywords for finding a real editorial news photo of this topic",
   "slides": [
     {
       "layout": "cover",

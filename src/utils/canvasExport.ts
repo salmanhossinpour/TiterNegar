@@ -21,7 +21,7 @@ async function ensureFontsLoaded(fontId?: string): Promise<string> {
   return getFontCssFamily(fontId);
 }
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
+function loadImageSingle(src: string): Promise<HTMLImageElement | null> {
   if (!src) return Promise.resolve(null);
   return new Promise((resolve) => {
     const img = new Image();
@@ -30,6 +30,16 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
     img.onerror = () => resolve(null);
     img.src = src;
   });
+}
+
+async function loadImage(src: string): Promise<HTMLImageElement | null> {
+  if (!src) return Promise.resolve(null);
+  const direct = await loadImageSingle(src);
+  if (direct) return direct;
+  if (src.startsWith('https://')) {
+    return loadImageSingle(`/api/images/proxy?url=${encodeURIComponent(src)}`);
+  }
+  return null;
 }
 
 function drawImageCover(
@@ -399,6 +409,223 @@ export async function exportStoryPng(story: StoryDraft, brand: BrandKit): Promis
     ctx.font = `500 26px ${FONT_FAMILY}`;
     ctx.textAlign = 'right';
     ctx.fillText(story.source || brand.mediaName, W - padX, H - 118);
+  } else if (story.templateId === 'urgent') {
+    ctx.fillStyle = '#0C0E13';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = brand.accentColor;
+    ctx.fillRect(0, 0, W, 94);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `900 34px ${FONT_FAMILY}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(story.kicker || 'فوری و زنده', W - padX, 28);
+    if (story.dateText) {
+      ctx.font = `600 26px ${FONT_FAMILY}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(story.dateText, padX, 34);
+    }
+
+    const photoH = 820;
+    if (photo) {
+      drawImageCover(ctx, photo, 0, 94, W, photoH);
+    } else {
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(0, 94, W, photoH);
+    }
+    const fade = ctx.createLinearGradient(0, 94 + photoH - 280, 0, 94 + photoH);
+    fade.addColorStop(0, 'rgba(12,14,19,0)');
+    fade.addColorStop(1, '#0C0E13');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 94 + photoH - 280, W, 280);
+
+    await drawBrandHeader(ctx, brand, W, 94 + photoH + 24, padX, true, undefined, FONT_FAMILY);
+
+    let y = 94 + photoH + 170;
+    ctx.fillStyle = brand.accentColor;
+    ctx.fillRect(W - padX - 180, y, 180, 6);
+    y += 36;
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `900 66px ${FONT_FAMILY}`;
+    const hl = wrapLines(ctx, story.headline, W - padX * 2, 4);
+    y = drawLines(ctx, hl, W - padX, y, 102, 'right');
+    y += 28;
+
+    ctx.fillStyle = 'rgba(241,245,249,0.82)';
+    ctx.font = `400 36px ${FONT_FAMILY}`;
+    const bl = wrapLines(ctx, story.body, W - padX * 2, 4);
+    drawLines(ctx, bl, W - padX, y, 62, 'right');
+
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(padX, H - 150, W - padX * 2, 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.72)';
+    ctx.font = `500 26px ${FONT_FAMILY}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(story.source || brand.mediaName, W - padX, H - 118);
+    if (brand.website) {
+      ctx.textAlign = 'left';
+      ctx.fillText(brand.website, padX, H - 118);
+    }
+  } else if (story.templateId === 'broadsheet') {
+    ctx.fillStyle = '#FBF9F5';
+    ctx.fillRect(0, 0, W, H);
+    await drawBrandHeader(ctx, brand, W, 72, padX, false, story.dateText, FONT_FAMILY);
+    ctx.fillStyle = '#1C1917';
+    ctx.fillRect(padX, 174, W - padX * 2, 5);
+    ctx.fillStyle = '#D6CEBE';
+    ctx.fillRect(padX, 188, W - padX * 2, 2);
+
+    let y = 232;
+    ctx.fillStyle = brand.accentColor;
+    ctx.font = `700 32px ${FONT_FAMILY}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(story.kicker || 'صفحه نخست', W - padX, y);
+    y += 62;
+
+    ctx.fillStyle = '#1C1917';
+    ctx.font = `900 66px ${FONT_FAMILY}`;
+    const hl = wrapLines(ctx, story.headline, W - padX * 2, 4);
+    y = drawLines(ctx, hl, W - padX, y, 98, 'right');
+    y += 38;
+
+    const imgH = 720;
+    if (photo) {
+      drawImageCover(ctx, photo, padX, y, W - padX * 2, imgH);
+    } else {
+      ctx.fillStyle = '#F2ECE3';
+      ctx.fillRect(padX, y, W - padX * 2, imgH);
+    }
+    ctx.strokeStyle = '#D6CEBE';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(padX, y, W - padX * 2, imgH);
+    y += imgH + 48;
+
+    ctx.fillStyle = '#44403C';
+    ctx.font = `400 36px ${FONT_FAMILY}`;
+    const bl = wrapLines(ctx, story.body, W - padX * 2, 5);
+    drawLines(ctx, bl, W - padX, y, 66, 'right');
+
+    ctx.fillStyle = '#D6CEBE';
+    ctx.fillRect(padX, H - 150, W - padX * 2, 2);
+    ctx.fillStyle = '#57534E';
+    ctx.font = `500 26px ${FONT_FAMILY}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(story.source || brand.mediaName, W - padX, H - 118);
+    if (brand.website) {
+      ctx.textAlign = 'left';
+      ctx.fillText(brand.website, padX, H - 118);
+    }
+  } else if (story.templateId === 'split') {
+    ctx.fillStyle = '#14181F';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = brand.accentColor;
+    ctx.fillRect(0, 0, W, 16);
+    await drawBrandHeader(ctx, brand, W, 68, padX, true, story.dateText, FONT_FAMILY);
+
+    const imgY = 180;
+    const imgH = 880;
+    ctx.save();
+    drawRoundedRect(ctx, padX, imgY, W - padX * 2, imgH, 24);
+    ctx.clip();
+    if (photo) {
+      drawImageCover(ctx, photo, padX, imgY, W - padX * 2, imgH);
+    } else {
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(padX, imgY, W - padX * 2, imgH);
+    }
+    ctx.restore();
+
+    const cardY = imgY + imgH + 34;
+    const cardH = H - cardY - 68;
+    ctx.save();
+    drawRoundedRect(ctx, padX, cardY, W - padX * 2, cardH, 24);
+    ctx.fillStyle = '#1B2029';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    let y = cardY + 54;
+    ctx.fillStyle = brand.accentColor;
+    ctx.font = `700 30px ${FONT_FAMILY}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(story.kicker || 'گزارش ویژه', W - padX - 48, y);
+    y += 58;
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 58px ${FONT_FAMILY}`;
+    const hl = wrapLines(ctx, story.headline, W - padX * 2 - 96, 3);
+    y = drawLines(ctx, hl, W - padX - 48, y, 88, 'right');
+    y += 28;
+
+    ctx.fillStyle = 'rgba(241,245,249,0.82)';
+    ctx.font = `400 34px ${FONT_FAMILY}`;
+    const bl = wrapLines(ctx, story.body, W - padX * 2 - 96, 4);
+    drawLines(ctx, bl, W - padX - 48, y, 58, 'right');
+
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fillRect(padX + 48, cardY + cardH - 96, W - padX * 2 - 96, 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.68)';
+    ctx.font = `500 24px ${FONT_FAMILY}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(story.source || brand.mediaName, W - padX - 48, cardY + cardH - 66);
+    if (brand.website) {
+      ctx.textAlign = 'left';
+      ctx.fillText(brand.website, padX + 48, cardY + cardH - 66);
+    }
+  } else if (story.templateId === 'timeline') {
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = brand.accentColor;
+    ctx.fillRect(0, 0, W, 16);
+    await drawBrandHeader(ctx, brand, W, 80, padX, true, story.dateText, FONT_FAMILY);
+
+    ctx.fillStyle = brand.accentColor;
+    ctx.font = `700 32px ${FONT_FAMILY}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(story.kicker || 'گاه‌شمار خبر', W - padX, 270);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `900 62px ${FONT_FAMILY}`;
+    const hl = wrapLines(ctx, story.headline, W - padX * 2, 2);
+    let y = drawLines(ctx, hl, W - padX, 336, 94, 'right');
+    y += 72;
+
+    const items = story.digestItems.filter((t) => t.trim()).slice(0, 4);
+    const railX = W - padX - 30;
+    const startRailY = y + 32;
+    const railEndY = Math.min(H - 220, y + items.length * 255 - 80);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(railX - 1, startRailY, 3, Math.max(40, railEndY - startRailY));
+
+    for (let i = 0; i < items.length; i++) {
+      ctx.save();
+      drawRoundedRect(ctx, railX - 28, y, 56, 56, 12);
+      ctx.fillStyle = brand.accentColor;
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `800 30px ${FONT_FAMILY}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(toPersianDigits(i + 1), railX, y + 14);
+
+      ctx.fillStyle = '#F1F5F9';
+      ctx.font = `600 40px ${FONT_FAMILY}`;
+      const lines = wrapLines(ctx, items[i], W - padX * 2 - 110, 3);
+      y = drawLines(ctx, lines, W - padX - 92, y + 4, 68, 'right');
+      y += 66;
+    }
+
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(padX, H - 150, W - padX * 2, 2);
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = `500 26px ${FONT_FAMILY}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(story.source || brand.mediaName, W - padX, H - 118);
+    if (brand.website) {
+      ctx.textAlign = 'left';
+      ctx.fillText(brand.website, padX, H - 118);
+    }
   } else {
     // digest
     ctx.fillStyle = '#111318';
@@ -458,7 +685,7 @@ export async function exportCarouselSlidePng(
 ): Promise<void> {
   const FONT_FAMILY = await ensureFontsLoaded(brand.fontFamily);
   const theme = CAROUSEL_THEMES.find((t) => t.id === themeId) ?? CAROUSEL_THEMES[0];
-  const isDark = themeId !== 'paper' && themeId !== 'slate';
+  const isDark = !(theme.isLight ?? (themeId === 'paper' || themeId === 'slate'));
   const W = 1080;
   const H = aspect === '1:1' ? 1080 : 1350;
   const padX = 72;
@@ -477,9 +704,13 @@ export async function exportCarouselSlidePng(
   ctx.fillStyle = theme.bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle top brand bar
+  // Subtle top brand bar (+ optional double rule for broadsheet/bulletin themes)
   ctx.fillStyle = brand.accentColor;
   ctx.fillRect(0, 0, W, 12);
+  if (theme.doubleRule && !(slide.layout === 'cover' && photo)) {
+    ctx.fillStyle = theme.border;
+    ctx.fillRect(0, 18, W, 2);
+  }
 
   if (slide.layout === 'cover' && photo) {
     drawImageCover(ctx, photo, 0, 12, W, H - 12);

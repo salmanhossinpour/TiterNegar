@@ -31,7 +31,7 @@ export const CarouselCanvas: React.FC<CarouselCanvasProps> = ({
   }, [slide.imageUrl]);
 
   const theme = CAROUSEL_THEMES.find((t) => t.id === themeId) ?? CAROUSEL_THEMES[0];
-  const isLightTheme = themeId === 'paper' || themeId === 'slate';
+  const isLightTheme = theme.isLight ?? (themeId === 'paper' || themeId === 'slate');
   const hasPhoto = Boolean(slide.imageUrl) && !imgError;
   const isCoverPhoto = slide.layout === 'cover' && hasPhoto;
 
@@ -53,6 +53,12 @@ export const CarouselCanvas: React.FC<CarouselCanvasProps> = ({
       }}
     >
       <div className="h-1.5 w-full relative z-20" style={{ backgroundColor: brand.accentColor }} />
+      {theme.doubleRule && !isCoverPhoto && (
+        <div
+          className="h-[1px] w-full relative z-20 mt-[3px]"
+          style={{ backgroundColor: theme.border }}
+        />
+      )}
 
       {isCoverPhoto && (
         <>
@@ -67,7 +73,7 @@ export const CarouselCanvas: React.FC<CarouselCanvasProps> = ({
         </>
       )}
 
-      <div className={`relative z-10 h-[calc(100%-6px)] flex flex-col justify-between ${compact ? 'p-3' : 'p-5'}`}>
+      <div className={`relative z-10 ${theme.doubleRule && !isCoverPhoto ? 'h-[calc(100%-10px)]' : 'h-[calc(100%-6px)]'} flex flex-col justify-between ${compact ? 'p-3' : 'p-5'}`}>
         {/* Brand header */}
         <div
           className={`flex items-center justify-between gap-2 ${

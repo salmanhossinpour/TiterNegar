@@ -24,6 +24,13 @@ import {
 import { exportCarouselSlidePng, exportStoryPng } from './utils/canvasExport';
 import { getTodayPersianLabel } from './utils/newsLogic';
 import { ensureFontLoaded } from './utils/fontLoader';
+import {
+  sanitizeBrandKit,
+  sanitizeCarouselDeck,
+  sanitizeSavedCarouselDrafts,
+  sanitizeSavedStoryDrafts,
+  sanitizeStoryDraft,
+} from './utils/storageSanitize';
 import { StoryStudio, applyAIStoryToDraft } from './components/StoryStudio';
 import { CarouselStudio, applyAICarouselToDeck } from './components/CarouselStudio';
 import { BrandKitView } from './components/BrandKitView';
@@ -69,19 +76,28 @@ const NAV_ITEMS: Array<{ id: AppTab; label: string; icon: typeof Smartphone }> =
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('story');
   const [brand, setBrand] = useState<BrandKit>(() =>
-    readStorage(STORAGE_KEYS.brand, DEFAULT_BRAND_KIT),
+    sanitizeBrandKit(readStorage<unknown>(STORAGE_KEYS.brand, DEFAULT_BRAND_KIT), DEFAULT_BRAND_KIT),
   );
   const [story, setStory] = useState<StoryDraft>(() =>
-    readStorage(STORAGE_KEYS.story, DEFAULT_STORY_DRAFT),
+    sanitizeStoryDraft(
+      readStorage<unknown>(STORAGE_KEYS.story, DEFAULT_STORY_DRAFT),
+      DEFAULT_STORY_DRAFT,
+    ),
   );
   const [storyDrafts, setStoryDrafts] = useState<SavedStoryDraft[]>(() =>
-    readStorage(STORAGE_KEYS.storyDrafts, []),
+    sanitizeSavedStoryDrafts(readStorage<unknown>(STORAGE_KEYS.storyDrafts, []), DEFAULT_STORY_DRAFT),
   );
   const [carousel, setCarousel] = useState<CarouselDeck>(() =>
-    readStorage(STORAGE_KEYS.carousel, DEFAULT_CAROUSEL_DECK),
+    sanitizeCarouselDeck(
+      readStorage<unknown>(STORAGE_KEYS.carousel, DEFAULT_CAROUSEL_DECK),
+      DEFAULT_CAROUSEL_DECK,
+    ),
   );
   const [carouselDrafts, setCarouselDrafts] = useState<SavedCarouselDraft[]>(() =>
-    readStorage(STORAGE_KEYS.carouselDrafts, []),
+    sanitizeSavedCarouselDrafts(
+      readStorage<unknown>(STORAGE_KEYS.carouselDrafts, []),
+      DEFAULT_CAROUSEL_DECK,
+    ),
   );
 
   const [aiModalMode, setAiModalMode] = useState<'story' | 'carousel' | null>(null);
@@ -269,12 +285,16 @@ export default function App() {
           notify('این فایل مربوط به بکاپ تیترنگار نیست.');
           return;
         }
-        if (parsed.brand) setBrand(parsed.brand as BrandKit);
-        if (parsed.story) setStory(parsed.story as StoryDraft);
-        if (Array.isArray(parsed.storyDrafts)) setStoryDrafts(parsed.storyDrafts as SavedStoryDraft[]);
-        if (parsed.carousel) setCarousel(parsed.carousel as CarouselDeck);
+        if (parsed.brand) setBrand(sanitizeBrandKit(parsed.brand, DEFAULT_BRAND_KIT));
+        if (parsed.story) setStory(sanitizeStoryDraft(parsed.story, DEFAULT_STORY_DRAFT));
+        if (Array.isArray(parsed.storyDrafts)) {
+          setStoryDrafts(sanitizeSavedStoryDrafts(parsed.storyDrafts, DEFAULT_STORY_DRAFT));
+        }
+        if (parsed.carousel) setCarousel(sanitizeCarouselDeck(parsed.carousel, DEFAULT_CAROUSEL_DECK));
         if (Array.isArray(parsed.carouselDrafts)) {
-          setCarouselDrafts(parsed.carouselDrafts as SavedCarouselDraft[]);
+          setCarouselDrafts(
+            sanitizeSavedCarouselDrafts(parsed.carouselDrafts, DEFAULT_CAROUSEL_DECK),
+          );
         }
         notify('برند کیت و پیش‌نویس‌ها با موفقیت بازیابی شدند.');
       } catch {
@@ -388,7 +408,7 @@ export default function App() {
             onChange={setStory}
             onSaveDraft={handleSaveStoryDraft}
             onLoadDraft={(item) => {
-              setStory(item.draft);
+              setStory(sanitizeStoryDraft(item.draft, DEFAULT_STORY_DRAFT));
               notify('پیش‌نویس استوری بارگذاری شد.');
             }}
             onDeleteDraft={(id) => {
@@ -415,7 +435,7 @@ export default function App() {
             onChange={setCarousel}
             onSaveDraft={handleSaveCarouselDraft}
             onLoadDraft={(item) => {
-              setCarousel(item.deck);
+              setCarousel(sanitizeCarouselDeck(item.deck, DEFAULT_CAROUSEL_DECK));
               notify('کاروسل ذخیره‌شده بارگذاری شد.');
             }}
             onDeleteDraft={(id) => {

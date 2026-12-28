@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Eye, EyeOff, KeyRound, Loader2, PenLine, RefreshCw, Trash2, X } from 'lucide-react';
-import type { AICarouselResult, AIStoryResult, WriterTone } from '../types';
+import { Check, Eye, EyeOff, KeyRound, Loader2, PenLine, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import type { AICarouselResult, AIStoryResult, WebImageResult, WriterTone } from '../types';
 import { AI_SAMPLE_NOTES, TONE_OPTIONS } from '../data/presets';
 import { toPersianDigits } from '../utils/newsLogic';
+import { buildImageSearchQuery, searchNewsImages } from '../utils/imageSearch';
 import {
   DAHL_STORAGE_KEYS,
   DEFAULT_DAHL_MODELS,
@@ -49,6 +50,11 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [storyResult, setStoryResult] = useState<AIStoryResult | null>(null);
   const [carouselResult, setCarouselResult] = useState<AICarouselResult | null>(null);
+  const [autoFindImage, setAutoFindImage] = useState(true);
+  const [searchingImages, setSearchingImages] = useState(false);
+  const [suggestedImages, setSuggestedImages] = useState<WebImageResult[]>([]);
+  const [selectedImageUrl, setSelectedImageUrl] = useState<string>('');
+  const [imageSearchQuery, setImageSearchQuery] = useState<string>('');
 
   const [apiKey, setApiKey] = useState<string>(() => readLocal(DAHL_STORAGE_KEYS.apiKey));
   const [showKey, setShowKey] = useState(false);
@@ -106,6 +112,22 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
 
   if (!open) return null;
 
+  const runImageLookup = async (candidates: Array<string | undefined>) => {
+    const q = buildImageSearchQuery(candidates);
+    if (!q) return;
+    setImageSearchQuery(q);
+    setSearchingImages(true);
+    try {
+      const items = await searchNewsImages(q, 6);
+      setSuggestedImages(items);
+      if (items.length > 0) {
+        setSelectedImageUrl(items[0].imageUrl);
+      }
+    } finally {
+      setSearchingImages(false);
+    }
+  };
+
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (summary.trim().length < 10) {
@@ -117,6 +139,8 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
     setError(null);
     setStoryResult(null);
     setCarouselResult(null);
+    setSuggestedImages([]);
+    setSelectedImageUrl('');
 
     try {
       const trimmedKey = apiKey.trim();
@@ -133,9 +157,17 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
           slideCount,
         });
         if (mode === 'story') {
-          setStoryResult(directResult as AIStoryResult);
+          const s = directResult as AIStoryResult;
+          setStoryResult(s);
+          if (autoFindImage) {
+            void runImageLookup([s.imageQuery, s.kicker, s.headline]);
+          }
         } else {
-          setCarouselResult(directResult as AICarouselResult);
+          const c = directResult as AICarouselResult;
+          setCarouselResult(c);
+          if (autoFindImage) {
+            void runImageLookup([c.imageQuery, c.kicker, c.slides?.[0]?.headline]);
+          }
         }
         return;
       }
@@ -171,9 +203,17 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
       }
 
       if (mode === 'story') {
-        setStoryResult(data.result as AIStoryResult);
+        const s = data.result as AIStoryResult;
+        setStoryResult(s);
+        if (autoFindImage) {
+          void runImageLookup([s.imageQuery, s.kicker, s.headline]);
+        }
       } else {
-        setCarouselResult(data.result as AICarouselResult);
+        const c = data.result as AICarouselResult;
+        setCarouselResult(c);
+        if (autoFindImage) {
+          void runImageLookup([c.imageQuery, c.kicker, c.slides?.[0]?.headline]);
+        }
       }
     } catch (err) {
       if (isTimeoutError(err)) {
@@ -189,10 +229,24 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
 
   const handleApply = () => {
     if (mode === 'story' && storyResult && onApplyStory) {
-      onApplyStory(storyResult);
+      onApplyStory({
+        ...storyResult,
+        imageUrl: selectedImageUrl || storyResult.imageUrl,
+      });
       onClose();
     } else if (mode === 'carousel' && carouselResult && onApplyCarousel) {
-      onApplyCarousel(carouselResult);
+      const orderedUrls = selectedImageUrl
+        ? [
+            selectedImageUrl,
+            ...suggestedImages
+              .map((img) => img.imageUrl)
+              .filter((u) => u !== selectedImageUrl),
+          ].slice(0, 2)
+        : undefined;
+      onApplyCarousel({
+        ...carouselResult,
+        imageUrls: orderedUrls,
+      });
       onClose();
     }
   };
@@ -434,6 +488,16 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
               )}
             </div>
 
+            <label className="flex items-center gap-2.5 text-xs font-semibold text-[#374151] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={autoFindImage}
+                onChange={(e) => setAutoFindImage(e.target.checked)}
+                className="w-4 h-4 accent-[#C81E2B] rounded cursor-pointer"
+              />
+              جستجوی خودکار عکس خبری مرتبط از وب هنگام ساخت متن
+            </label>
+
             {error && (
               <div
                 role="alert"
@@ -507,6 +571,71 @@ export const AIWriterModal: React.FC<AIWriterModalProps> = ({
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* Auto-found Web News Photos Preview */}
+          {(storyResult || carouselResult) && autoFindImage && (
+            <div className="pt-3 border-t border-neutral-200 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#111318] inline-flex items-center gap-1.5">
+                  <Search className="w-3.5 h-3.5 text-[#C81E2B]" aria-hidden="true" />
+                  تصویر پیشنهادی از وب
+                  {imageSearchQuery ? ` (${imageSearchQuery})` : ''}
+                </span>
+                <button
+                  type="button"
+                  disabled={searchingImages}
+                  onClick={() =>
+                    void runImageLookup([
+                      imageSearchQuery,
+                      storyResult?.imageQuery ?? carouselResult?.imageQuery,
+                      storyResult?.kicker ?? carouselResult?.kicker,
+                    ])
+                  }
+                  className="text-[11px] font-semibold text-[#5B6270] hover:text-[#111318] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3 h-3 ${searchingImages ? 'animate-spin' : ''}`} aria-hidden="true" />
+                  جستجوی مجدد
+                </button>
+              </div>
+              {searchingImages ? (
+                <div className="flex items-center gap-2 text-xs text-[#5B6270] py-2">
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  در حال پیدا کردن عکس مرتبط با موضوع خبر...
+                </div>
+              ) : suggestedImages.length > 0 ? (
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                  {suggestedImages.map((img) => {
+                    const active = selectedImageUrl === img.imageUrl;
+                    return (
+                      <button
+                        key={img.id}
+                        type="button"
+                        onClick={() => setSelectedImageUrl(img.imageUrl)}
+                        title={`${img.title} (${img.source})`}
+                        className={`relative aspect-[4/3] rounded-lg overflow-hidden border-2 bg-neutral-100 cursor-pointer ${
+                          active ? 'border-[#C81E2B]' : 'border-transparent hover:border-neutral-300'
+                        }`}
+                      >
+                        <img
+                          src={img.thumbUrl}
+                          alt={img.title}
+                          className="w-full h-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-1 py-0.5 text-[9px] text-white truncate text-right">
+                          {img.source}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[11px] text-[#5B6270]">
+                  عکس مناسبی پیدا نشد؛ تصویر فعلی قالب حفظ می‌شود و بعداً می‌توانید از بخش تصویر جستجو کنید.
+                </p>
+              )}
             </div>
           )}
         </div>

@@ -45,10 +45,14 @@ export const BRAND_COLOR_PRESETS = [
 
 export const STORY_TEMPLATES: StoryTemplateMeta[] = [
   { id: 'breaking', name: 'خبر فوری', subtitle: 'تصویر تمام‌صفحه با تیتر پرقدرت' },
+  { id: 'urgent', name: 'فوری و زنده', subtitle: 'نوار هشدار تحریریه و کادر پرکنتراست' },
   { id: 'editorial', name: 'گزارش تصویری', subtitle: 'کادر سفید کلاسیک تحریریه' },
+  { id: 'broadsheet', name: 'صفحه اول', subtitle: 'حس روزنامه چاپی با خطوط دوگانه' },
+  { id: 'split', name: 'گزارش ویژه', subtitle: 'قاب‌بندی دوگانه عکس و متن برجسته' },
   { id: 'stat', name: 'آمار و داده', subtitle: 'برجسته‌سازی یک عدد یا درصد کلیدی' },
   { id: 'quote', name: 'نقل قول', subtitle: 'مناسب اظهارنظر کارشناسان و مسئولان' },
   { id: 'digest', name: 'مرور تیترها', subtitle: 'جمع‌بندی سه خبر مهم روز در یک قاب' },
+  { id: 'timeline', name: 'گاه‌شمار خبر', subtitle: 'روایت مرحله‌به‌مرحله تحولات یک پرونده' },
 ];
 
 export const CAROUSEL_THEMES: CarouselThemeMeta[] = [
@@ -61,6 +65,7 @@ export const CAROUSEL_THEMES: CarouselThemeMeta[] = [
     muted: '#9CA3AF',
     border: '#262B36',
     surface: '#1A1F29',
+    isLight: false,
   },
   {
     id: 'paper',
@@ -71,6 +76,41 @@ export const CAROUSEL_THEMES: CarouselThemeMeta[] = [
     muted: '#5B6270',
     border: '#E5E7EB',
     surface: '#F6F6F7',
+    isLight: true,
+  },
+  {
+    id: 'broadsheet',
+    name: 'صفحه کلاسیک',
+    subtitle: 'کاغذ گرم روزنامه با خطوط ظریف',
+    bg: '#FBF9F5',
+    text: '#1C1917',
+    muted: '#57534E',
+    border: '#D6CEBE',
+    surface: '#F2ECE3',
+    isLight: true,
+    doubleRule: true,
+  },
+  {
+    id: 'diplomatic',
+    name: 'سیاسی و رسمی',
+    subtitle: 'سرمه‌ای عمیق ویژه اخبار بین‌الملل',
+    bg: '#0E1B2E',
+    text: '#F8FAFC',
+    muted: '#B6C4D6',
+    border: '#223552',
+    surface: '#14243D',
+    isLight: false,
+  },
+  {
+    id: 'economy',
+    name: 'بازار و اقتصاد',
+    subtitle: 'سبز یشمی تیره ویژه گزارش‌های مالی',
+    bg: '#0D1F1B',
+    text: '#F4F7F5',
+    muted: '#A7BEB7',
+    border: '#1E3A33',
+    surface: '#132C26',
+    isLight: false,
   },
   {
     id: 'crimson',
@@ -81,6 +121,7 @@ export const CAROUSEL_THEMES: CarouselThemeMeta[] = [
     muted: '#B8AEB2',
     border: '#352A2F',
     surface: '#241C20',
+    isLight: false,
   },
   {
     id: 'slate',
@@ -91,6 +132,19 @@ export const CAROUSEL_THEMES: CarouselThemeMeta[] = [
     muted: '#4B5563',
     border: '#D6DBE1',
     surface: '#FFFFFF',
+    isLight: true,
+  },
+  {
+    id: 'bulletin',
+    name: 'بولتن خبری',
+    subtitle: 'سفید خنثی و فشرده شبیه تلکس خبری',
+    bg: '#F3F5F8',
+    text: '#0F172A',
+    muted: '#475569',
+    border: '#CBD5E1',
+    surface: '#FFFFFF',
+    isLight: true,
+    doubleRule: true,
   },
 ];
 

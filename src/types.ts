@@ -1,7 +1,26 @@
 export type AppTab = 'story' | 'carousel' | 'brand';
 
-export type StoryTemplateId = 'breaking' | 'quote' | 'stat' | 'editorial' | 'digest';
-export type CarouselThemeId = 'obsidian' | 'paper' | 'crimson' | 'slate';
+export type StoryTemplateId =
+  | 'breaking'
+  | 'urgent'
+  | 'editorial'
+  | 'broadsheet'
+  | 'split'
+  | 'stat'
+  | 'quote'
+  | 'digest'
+  | 'timeline';
+
+export type CarouselThemeId =
+  | 'obsidian'
+  | 'paper'
+  | 'crimson'
+  | 'slate'
+  | 'broadsheet'
+  | 'diplomatic'
+  | 'economy'
+  | 'bulletin';
+
 export type CarouselLayout = 'cover' | 'body' | 'stat' | 'quote' | 'cta';
 export type CarouselAspect = '4:5' | '1:1';
 export type WriterTone = 'breaking' | 'editorial' | 'analytical' | 'conversational';
@@ -70,6 +89,8 @@ export interface CarouselThemeMeta {
   muted: string;
   border: string;
   surface: string;
+  isLight?: boolean;
+  doubleRule?: boolean;
 }
 
 export interface AIStoryResult {
@@ -80,11 +101,15 @@ export interface AIStoryResult {
   statLabel: string;
   source: string;
   caption: string;
+  imageQuery?: string;
+  imageUrl?: string;
 }
 
 export interface AICarouselResult {
   kicker: string;
   caption: string;
+  imageQuery?: string;
+  imageUrls?: string[];
   slides: Array<{
     layout: CarouselLayout;
     kicker: string;
@@ -105,4 +130,14 @@ export interface SavedCarouselDraft {
   id: string;
   savedAt: string;
   deck: CarouselDeck;
+}
+
+export interface WebImageResult {
+  id: string;
+  title: string;
+  imageUrl: string;
+  thumbUrl: string;
+  source: string;
+  width?: number;
+  height?: number;
 }

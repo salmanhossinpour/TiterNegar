@@ -289,7 +289,8 @@ ${params.sourceHint ? `منبع یادداشت: ${params.sourceHint}` : ''}
   "statValue": "اگر عددی یا درصدی در یادداشت هست همان را کوتاه بنویس، وگرنه رشته خالی",
   "statLabel": "توضیح بسیار کوتاه برای عدد بالا، وگرنه رشته خالی",
   "source": "منبع پیشنهادی کوتاه",
-  "caption": "متن مکمل کوتاه برای اشتراک‌گذاری"
+  "caption": "متن مکمل کوتاه برای اشتراک‌گذاری",
+  "imageQuery": "2 to 4 concise English keywords for finding a real editorial news photo of this topic"
 }
 `.trim()
       : `
@@ -308,6 +309,7 @@ ${params.sourceHint ? `منبع یادداشت: ${params.sourceHint}` : ''}
 {
   "kicker": "موضوع اصلی پرونده",
   "caption": "کپشن طبیعی و کوتاه برای اینستاگرام",
+  "imageQuery": "2 to 4 concise English keywords for finding a real editorial news photo of this topic",
   "slides": [
     {
       "layout": "cover",

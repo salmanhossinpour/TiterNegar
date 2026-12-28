@@ -23,6 +23,7 @@ import type {
 import { CAROUSEL_THEMES, EDITORIAL_PHOTOS } from '../data/presets';
 import { CarouselCanvas } from './CarouselCanvas';
 import { FontQuickSelect } from './FontQuickSelect';
+import { WebImageSearch } from './WebImageSearch';
 import { compressImageFile } from '../utils/imageCompress';
 import {
   addCarouselSlide,
@@ -591,6 +592,15 @@ export const CarouselStudio: React.FC<CarouselStudioProps> = ({
                     );
                   })}
                 </div>
+                <WebImageSearch
+                  defaultQuery={currentSlide.kicker || currentSlide.headline}
+                  selectedUrl={currentSlide.imageUrl}
+                  onSelect={(url) => {
+                    updateSlide('imageUrl', url);
+                    onNotify('تصویر انتخاب‌شده از وب روی این اسلاید اعمال شد.');
+                  }}
+                  compact
+                />
               </div>
             )}
           </div>
@@ -804,6 +814,7 @@ export const CarouselStudio: React.FC<CarouselStudioProps> = ({
 };
 
 export function applyAICarouselToDeck(current: CarouselDeck, result: AICarouselResult): CarouselDeck {
+  const aiImages = Array.isArray(result.imageUrls) ? result.imageUrls.filter(Boolean) : [];
   const newSlides: CarouselSlide[] = result.slides.map((s, idx) => ({
     id: `ai-slide-${Date.now()}-${idx}`,
     layout: s.layout,
@@ -812,7 +823,12 @@ export function applyAICarouselToDeck(current: CarouselDeck, result: AICarouselR
     body: s.body,
     statValue: s.statValue || '',
     statLabel: s.statLabel || '',
-    imageUrl: idx === 0 ? EDITORIAL_PHOTOS[2].url : idx === 1 ? EDITORIAL_PHOTOS[3].url : '',
+    imageUrl:
+      idx === 0
+        ? aiImages[0] || EDITORIAL_PHOTOS[2].url
+        : idx === 1
+          ? aiImages[1] || aiImages[0] || EDITORIAL_PHOTOS[3].url
+          : '',
   }));
 
   return {
